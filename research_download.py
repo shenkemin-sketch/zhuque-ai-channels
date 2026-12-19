@@ -421,7 +421,8 @@ class Manager:
                 for j in self.jobs()["任务"]
                 if j["博主ID"] == aid
                 for x in j["条目"]
-                if x["状态"] not in ["已归档", "已取消", "下载失败", "归档失败"]
+                if x["状态"]
+                not in ["已归档", "已取消", "已跳过", "下载失败", "归档失败"]
             }
             if active.intersection(ids):
                 raise ValueError("所选视频已有未结束的下载任务，请先查看原任务")
@@ -496,10 +497,21 @@ class Manager:
                     raise ValueError(
                         safe_error(result.get("msg") or "创建下载任务失败")
                     )
-                tid = (result.get("data") or {}).get("id")
-                if not isinstance(tid, int) or tid <= 0:
+                data = result.get("data") or {}
+                tid = data.get("id")
+                # 即使返回成功和任务号，skip 也只是在描述上游原有任务。
+                if data.get("skipped") is True or data.get("action") == "skip":
+                    updates = {
+                        "状态": "已跳过",
+                        "任务ID": None,
+                        "进度": None,
+                        "封面状态": "",
+                        "说明": "原下载器已有该作品的任务。请在原下载器核对，本次未新建下载或归档。",
+                    }
+                elif type(tid) is not int or tid <= 0:
                     raise ValueError("下载器未返回有效任务ID")
-                updates = {"任务ID": tid, "状态": "下载中", "进度": 0}
+                else:
+                    updates = {"任务ID": tid, "状态": "下载中", "进度": 0}
             except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
                 updates = {"状态": "下载失败", "错误": safe_error(exc)}
             with self.lock:
@@ -527,6 +539,8 @@ class Manager:
             for item in job["条目"]:
                 if item["id"] not in selected or item["状态"] == "已归档":
                     continue
+                if item["状态"] == "已跳过":
+                    raise ValueError("已跳过的记录没有本批次可操作的下载任务")
                 tid = item.get("任务ID")
                 if item["状态"] == "提交中":
                     raise ValueError("本条正在提交，请等下载器返回任务ID后再操作")

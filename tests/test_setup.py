@@ -52,6 +52,65 @@ class GuideTest(unittest.TestCase):
             self.assertEqual(check.connection(2025), "下载器未连接或接口不兼容")
         self.assertEqual(rd.API, prior)
 
+    def test_updates_are_opt_in(self):
+        with (
+            patch.object(sys, "argv", ["check_setup.py"]),
+            patch("builtins.print"),
+            patch.object(check, "build_opener", side_effect=AssertionError),
+        ):
+            self.assertEqual(check.main(), 0)
+        with (
+            patch.object(sys, "argv", ["check_setup.py", "--updates"]),
+            patch("builtins.print"),
+            patch.object(
+                check, "latest_tag", side_effect=[TimeoutError(), check.REVIEWED]
+            ),
+        ):
+            self.assertEqual(check.main(), 5)
+
+    def test_release_tag_guard(self):
+        with patch.object(check, "build_opener") as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            data = {"draft": False, "prerelease": False, "tag_name": "v261123"}
+            response.read.return_value = json.dumps(data).encode()
+            self.assertEqual(check.latest_tag("原下载器"), "v261123")
+            self.assertEqual(
+                opener.return_value.open.call_args.args[0].full_url,
+                "https://api.github.com/repos/ltaoo/wx_channels_download/releases/latest",
+            )
+            for change in (
+                {"draft": True},
+                {"prerelease": True},
+                {"tag_name": "v1.2.3"},
+                {"tag_name": "v261123-rc"},
+            ):
+                response.read.return_value = json.dumps({**data, **change}).encode()
+                with self.assertRaises(ValueError):
+                    check.latest_tag("原下载器")
+
+    def test_compare_running_versions(self):
+        report = {}
+        version = "260907-custom-1"
+        with patch.object(
+            rd,
+            "upstream",
+            side_effect=[
+                {"api": {"listening": True}, "version": version},
+                {"available": False},
+            ],
+        ):
+            self.assertEqual(check.connection(2025, report), "请打开视频号")
+        self.assertEqual(report["运行中下载器版本"], version)
+        with patch.object(check, "latest_tag", side_effect=[check.VERSION, "270101"]):
+            result, ok = check.release_report(version)
+        self.assertTrue(ok)
+        self.assertEqual(result["采集台"]["本机对比"], "与正式版一致")
+        self.assertIn("定制版", result["原下载器"]["本机对比"])
+        self.assertIn("需重新核对", result["原下载器"]["接口核对"])
+        self.assertEqual(check.compare_versions("v1.1.2", "v1.1.10"), "有新版")
+        self.assertEqual(check.compare_versions("260907", "v261123"), "有新版")
+        self.assertEqual(check.compare_versions(None, "v261123"), "未知")
+
     def test_export(self):
         row = dict.fromkeys(check.COLUMNS, None)
         row.update(

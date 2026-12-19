@@ -66,6 +66,36 @@ class DownloadTests(unittest.TestCase):
         job = self.m.submit({"inventory": inv["清单ID"], "ids": [self.cid]})["任务"]
         return job, job["条目"][0]
 
+    def test_skipped_task_is_never_adopted_or_controlled(self):
+        for data in (
+            {"id": 42, "skipped": True},
+            {"action": "skip"},
+            {"id": 42, "action": "skip"},
+        ):
+            with self.subTest(data=data):
+                job, _ = self.prepared()
+                result = {"tasks": [{"code": 0, "data": data}]}
+                with patch.object(rd, "upstream", return_value=result) as api:
+                    rd.Manager.create_selected(self.m, job["id"], {self.cid: self.obj})
+                    row = self.m.load_job(job["id"])["条目"][0]
+                    self.assertEqual(row["状态"], "已跳过")
+                    self.assertIsNone(row["任务ID"])
+                    self.assertIn("本次未新建", row["说明"])
+                    for action in ("pause", "resume", "retry", "cancel"):
+                        with self.assertRaisesRegex(ValueError, "已跳过"):
+                            self.m.control(
+                                {"job": job["id"], "ids": [self.cid], "action": action}
+                            )
+                    api.assert_called_once()
+
+    def test_boolean_is_not_task_id(self):
+        job, _ = self.prepared()
+        with patch.object(
+            rd, "upstream", return_value={"tasks": [{"code": 0, "data": {"id": True}}]}
+        ):
+            rd.Manager.create_selected(self.m, job["id"], {self.cid: self.obj})
+        self.assertEqual(self.m.load_job(job["id"])["条目"][0]["状态"], "下载失败")
+
     def detail(self, job, item):
         if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
             self.skipTest("需要 FFmpeg 和 ffprobe")

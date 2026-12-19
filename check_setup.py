@@ -9,7 +9,17 @@ import re
 import shutil
 import subprocess
 import sys
+from http.client import HTTPException
 from pathlib import Path
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+VERSION = "v1.1.2"
+REVIEWED = "v261123"
+REPOS = {
+    "采集台": "shenkemin-sketch/zhuque-ai-channels",
+    "原下载器": "ltaoo/wx_channels_download",
+}
+
 
 ROOT = Path(__file__).resolve().parent
 REQUIRED = (
@@ -39,6 +49,8 @@ COLUMNS = (
 def environment():
     missing = [f for f in REQUIRED if not (ROOT / f).is_file()]
     return {
+        "采集台版本": VERSION,
+        "上游核对版本": REVIEWED,
         "系统": platform.system(),
         "处理器": platform.machine(),
         "Python": platform.python_version(),
@@ -64,14 +76,22 @@ def probe_version():
         return False
 
 
-def connection(port):
+def connection(port, report=None):
     # 使用采集台相同的本机协议，只读取运行和连接状态，不请求账号与作品。
     import research_download as rd
 
     previous = rd.API
     try:
         rd.API = "http://127.0.0.1:" + str(port)
-        running = rd.upstream("/api/status", timeout=2).get("api", {}).get("listening")
+        status = rd.upstream("/api/status", timeout=2)
+        raw = status.get("version")
+        if (
+            report is not None
+            and isinstance(raw, str)
+            and re.fullmatch(r"v?[0-9]{6}(?:[-.][a-zA-Z0-9.-]{1,48})?", raw)
+        ):
+            report["运行中下载器版本"] = raw
+        running = status.get("api", {}).get("listening")
         if running is not True:
             return "下载器未就绪或响应不匹配"
         available = rd.upstream("/api/channels/status", timeout=2).get("available")
@@ -84,6 +104,74 @@ def connection(port):
         return "下载器未连接或接口不兼容"
     finally:
         rd.API = previous
+
+
+class RejectRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        raise ValueError("发布地址发生变化")
+
+
+def latest_tag(name):
+    repo = REPOS[name]
+    req = Request(
+        f"https://api.github.com/repos/{repo}/releases/latest",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "Zhuque-release-check",
+        },
+    )
+    with build_opener(RejectRedirect()).open(req, timeout=7) as response:
+        data = json.loads(response.read(1_000_000))
+    if (
+        not isinstance(data, dict)
+        or data.get("draft") is not False
+        or data.get("prerelease") is not False
+    ):
+        raise ValueError("未确认正式版")
+    tag = data.get("tag_name")
+    pattern = (
+        r"v[0-9]{6}" if name == "原下载器" else r"v[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}"
+    )
+    if not isinstance(tag, str) or not re.fullmatch(pattern, tag):
+        raise ValueError("版本格式待核对")
+    return tag
+
+
+def compare_versions(current, latest):
+    if current is None:
+        return "未知"
+    if not re.fullmatch(r"v?(?:[0-9]{6}|[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})", current):
+        return "定制版，请人工核对"
+
+    def parts(v):
+        return tuple(map(int, v.lstrip("v").split(".")))
+
+    a, b = parts(current), parts(latest)
+    return "有新版" if a < b else "与正式版一致" if a == b else "高于正式版，需核对"
+
+
+def release_report(running=None):
+    # 本地版本不传给 GitHub。只读取固定仓库的正式版元数据。
+    result = {}
+    ok = True
+    for name, repo in REPOS.items():
+        item = {"发布页": f"https://github.com/{repo}/releases/latest"}
+        result[name] = item
+        try:
+            latest = latest_tag(name)
+        except (OSError, ValueError, HTTPException):
+            ok = False
+            item["结果"] = "未核实，请查看发布页"
+            continue
+        item["最新正式版"] = latest
+        item["本机对比"] = compare_versions(
+            VERSION if name == "采集台" else running, latest
+        )
+        if name == "原下载器":
+            item["接口核对"] = (
+                "已对照该版源码" if latest == REVIEWED else "需重新核对接口及说明书"
+            )
+    return result, ok
 
 
 def verify(path, expected=None, source=None):
@@ -160,11 +248,16 @@ def main():
     parser.add_argument(
         "--source", choices=["视频号", "虚构示例"], help="预期来源，配合 --verify"
     )
+    parser.add_argument(
+        "--updates",
+        action="store_true",
+        help="联网查询两个项目的 GitHub 最新正式版，不安装",
+    )
     args = parser.parse_args()
     if not 1 <= args.upstream_port <= 65535:
         parser.error("下载器端口无效")
     if args.verify is not None:
-        if args.connection or args.media:
+        if args.connection or args.media or args.updates:
             parser.error("请单独执行导出检查")
         try:
             data = verify(args.verify, args.expect, args.source)
@@ -184,9 +277,13 @@ def main():
             if not data["ffprobe可执行"]:
                 code = 2
         if args.connection and data["Python可用"] and not data["缺少文件"]:
-            data["连接"] = connection(args.upstream_port)
+            data["连接"] = connection(args.upstream_port, data)
             if data["连接"] != "微信已连接" and not code:
                 code = 3
+        if args.updates:
+            data["版本检查"], ok = release_report(data.get("运行中下载器版本"))
+            if not ok and not code:
+                code = 5
     print(json.dumps(data, ensure_ascii=False))
     return code
 

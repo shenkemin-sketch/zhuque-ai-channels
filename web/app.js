@@ -84,6 +84,7 @@ const state = (r) =>
         下载失败: "失败",
         归档失败: "失败",
         已取消: "已取消",
+        已跳过: "已跳过",
         已归档: "已完成",
       }[r.状态] || (r.已归档 ? "已完成" : "文件缺失");
 function resetSelection() {
@@ -251,7 +252,7 @@ function controls() {
   $("restore").hidden = !hiddenRows.size;
 }
 const finished = (r) =>
-  ["已完成", "已取消", "失败", "文件缺失"].includes(state(r));
+  ["已完成", "已取消", "已跳过", "失败", "文件缺失"].includes(state(r));
 function render() {
   $("name").textContent = author.名称;
   $("kind").textContent = {
@@ -280,6 +281,7 @@ function render() {
       "已完成",
       "失败",
       "已取消",
+      "已跳过",
       "文件缺失",
     ]) {
       const count =
@@ -289,7 +291,7 @@ function render() {
       if (
         !count &&
         name !== filter &&
-        (mode === "local" || ["已取消", "文件缺失"].includes(name))
+        (mode === "local" || ["已取消", "已跳过", "文件缺失"].includes(name))
       )
         continue;
       const b = button(name, () => {
@@ -561,6 +563,7 @@ function resultRow(r) {
     stats.append(pair);
   }
   text.append(title, meta, stats);
+  if (r.说明) text.append(el("small", r.说明));
   if (r.错误) {
     const error = el("small", r.错误);
     error.className = "failed";
