@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>视频号采集台 · 朱雀 AI</title>
+  <link rel="stylesheet" href="style.css" />
+  <script defer src="app.js"></script>
+  <body>
+    <aside>
+      <header>
+        <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+          <rect width="40" height="40" rx="12" fill="#16392e" />
+          <path
+            d="M5 9Q18 13 22 20Q25 10 34 15L30 18Q27 34 9 32L19 26Q11 25 5 9"
+            fill="#fa9d3b"
+          />
+          <path d="M6 17Q15 21 22 22Q15 30 6 17" fill="#fff" />
+        </svg>
+        <div><strong>朱雀 AI</strong><small>视频号采集台</small></div>
+      </header>
+      <nav>
+        <button id="browse">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10" cy="10" r="6.5" />
+            <path d="m15 15 6 6" /></svg
+          >查找博主
+        </button>
+        <button id="tasks">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg
+          >下载任务 <b id="active"></b>
+        </button>
+        <button id="folder">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 5h7l2 3h9v11H3z" /></svg
+          >打开资料夹
+        </button>
+      </nav>
+      <h3>本地资料</h3>
+      <div id="library"></div>
+      <footer>
+        <button id="status" title="重新检测连接">检测连接</button>
+        <button id="guide">使用说明与来源 ↗</button>
+        <small>基于 ltaoo 的下载器</small>
+      </footer>
+    </aside>
+    <main>
+      <section id="search">
+        <form id="form">
+          <input
+            id="query"
+            type="search"
+            required
+            maxlength="80"
+            aria-label="博主名称"
+            placeholder="输入视频号名称"
+          /><button class="primary">搜索博主</button>
+        </form>
+        <div id="matches"></div>
+      </section>
+      <div id="msg" role="status"></div>
+      <section id="start">
+        <div class="mark">朱雀 AI　/　视频号采集台</div>
+        <h1>先找一位博主</h1>
+        <p>查看作品的发布时间和互动数据。只需要表格时，可以直接导出。</p>
+        <ol>
+          <li>
+            在本机单独启动
+            <a
+              href="https://github.com/ltaoo/wx_channels_download"
+              target="_blank"
+              rel="noreferrer"
+              >ltaoo 下载器 ↗</a
+            >，先了解其证书和代理权限。
+          </li>
+          <li>
+            用电脑微信打开视频号页面，在这里<button class="link" id="check">
+              检测连接</button
+            >。
+          </li>
+          <li>搜索已获授权的账号，选作品，导出数据或下载归档。</li>
+        </ol>
+        <button id="demo">先用示例试一遍 →</button>
+      </section>
+      <section id="data" hidden>
+        <div class="line">
+          <h1 id="name"></h1>
+          <span id="kind"></span><button id="reload">读取最新作品</button>
+        </div>
+        <p id="count"></p>
+        <div class="line tools">
+          <select id="sort" aria-label="排序方式">
+            <option value="">最新发布</option>
+            <option>喜欢</option>
+            <option>点赞／推荐</option>
+            <option>评论</option>
+            <option>转发</option>
+          </select>
+          <span id="chosen"></span>
+          <button id="csv">导出 CSV</button><button id="json">导出 JSON</button
+          ><button id="download" class="primary">下载并归档</button>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  <input id="all" type="checkbox" aria-label="全选已读取作品" />
+                </th>
+                <th>作品 / 发布日期</th>
+                <th>时长</th>
+                <th>喜欢</th>
+                <th>点赞／推荐</th>
+                <th>评论</th>
+                <th>转发</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <button id="more">读取下一页</button>
+        <p id="hint"></p>
+        <p>
+          日期按北京时间显示。— 表示未取得。播放量、收藏总数未核验，导出时留空。
+        </p>
+      </section>
+      <section id="jobs" hidden>
+        <h1>下载任务</h1>
+        <p id="location"></p>
+        <div id="progress"></div>
+      </section>
+    </main>
+    <dialog id="help">
+      <h2>使用说明与来源</h2>
+      <p>
+        本工具仅供学习和整理自有或获授权的作品。请遵守平台规则，不要转售或擅自传播内容。
+      </p>
+      <p>
+        朱雀 AI 提供选片、导出和归档。搜索和下载通过本机的
+        <a
+          href="https://github.com/ltaoo/wx_channels_download"
+          rel="noreferrer"
+          target="_blank"
+          >ltaoo / wx_channels_download ↗</a
+        >
+        完成。原项目采用 MIT 附 Commons Clause，使用前请阅读其许可。
+      </p>
+      <p>
+        上游软件可能要求管理员权限、安装证书并调整代理。了解范围和退出方法后再自行启用。本程序不代为安装或修改这些设置。结束时请单独退出下载器并检查代理。
+      </p>
+      <p>
+        导出无需下载视频。不勾选时导出当前已读取的全部作品。下载需安装 FFmpeg
+        并能运行 ffprobe，每批最多 200 条。保持本程序运行直至归档完成。
+      </p>
+      <button id="close">知道了</button>
+    </dialog>
+  </body>
+</html>
