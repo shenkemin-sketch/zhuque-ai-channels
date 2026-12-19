@@ -1,0 +1,1268 @@
+diff --git a/cmd/update.go b/cmd/update.go
+index 0feb014..04f897a 100644
+--- a/cmd/update.go
++++ b/cmd/update.go
+@@ -2,15 +2,13 @@ package cmd
+ 
+ import (
+ 	"github.com/spf13/cobra"
+-
+-	"wx_channel/internal/application"
+ )
+ 
+ var update_cmd = &cobra.Command{
+ 	Use:   "update",
+ 	Short: "检查并更新到最新版本",
+ 	Run: func(cmd *cobra.Command, args []string) {
+-		application.Update(Version)
++		cmd.Println("请从 https://github.com/shenkemin-sketch/zhuque-ai-channels/releases/latest 更新朱雀 AI 版，保留原资料。")
+ 	},
+ }
+ 
+diff --git a/frontend/index.html b/frontend/index.html
+index 71e138f..fd0435d 100644
+--- a/frontend/index.html
++++ b/frontend/index.html
+@@ -4,7 +4,7 @@
+ <head>
+   <meta charset="UTF-8" />
+   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-  <title>Download & Manage</title>
++  <title>朱雀 AI · 视频号下载</title>
+   <base href="/" />
+   <script type="importmap">
+     {
+@@ -13,7 +13,7 @@
+       }
+     }
+   </script>
+-  <link rel="icon" href="/favicon.ico?v=__WX_DOWNLOAD_VERSION__" type="image/x-icon" />
++  <link rel="icon" href="/public/zhuque.svg" type="image/x-icon" />
+   <link href="src/dmui.css?v=__WX_DOWNLOAD_VERSION__" rel="stylesheet" />
+   <link href="src/style.css?v=__WX_DOWNLOAD_VERSION__" rel="stylesheet" />
+   <link href="src/pages/shell.css?v=__WX_DOWNLOAD_VERSION__" rel="stylesheet" />
+diff --git a/frontend/inject/download/model.js b/frontend/inject/download/model.js
+index 0e888d3..0ae5fdb 100644
+--- a/frontend/inject/download/model.js
++++ b/frontend/inject/download/model.js
+@@ -502,7 +502,7 @@ function DownloaderPanelViewModel(props = {}) {
+   const WEBSOCKET_RETRY_INTERVAL = 10000;
+   const WEBSOCKET_PROBE_INTERVAL = 60000;
+   const WEBSOCKET_PROBE_TIMEOUT = 5000;
+-  const ITEM_HEIGHT = Number(props.itemHeight) || 82;
++  const ITEM_HEIGHT = Math.max(116, Number(props.itemHeight) || 82);
+   const ITEM_TITLE_LINE_HEIGHT = 20;
+   const ITEM_STATUS_LINE_HEIGHT = 18;
+   const ITEM_VERTICAL_PADDING = 24;
+@@ -3408,10 +3408,10 @@ function DownloaderPanelViewModel(props = {}) {
+         },
+       }),
+       new Timeless.vm.MenuItemCore({
+-        label: "管理下载任务",
++        label: "朱雀 AI · 下载结果与导出",
+         onClick() {
+           ui.dropdown$.hide();
+-          window.open(DownloaderOrigin + "/", "_blank");
++          window.open(DownloaderOrigin + "/download", "_blank", "noopener");
+         },
+       }),
+       new Timeless.vm.MenuItemCore({
+diff --git a/frontend/inject/download/panel.js b/frontend/inject/download/panel.js
+index 1b257be..a79a5b4 100644
+--- a/frontend/inject/download/panel.js
++++ b/frontend/inject/download/panel.js
+@@ -56,7 +56,7 @@ function DownloaderEntry(props) {
+                 class: "download-panel-trigger",
+                 attributes: {
+                   "data-n": "download-panel-trigger",
+-                  "aria-label": "下载面板",
++                  "aria-label": "朱雀 AI 下载面板", title: "朱雀 AI · 下载结果",
+                 },
+                 onMounted() {
+                   vm$.methods.connect().catch(() => {});
+diff --git a/frontend/inject/download/view.js b/frontend/inject/download/view.js
+index dd6116f..2286639 100644
+--- a/frontend/inject/download/view.js
++++ b/frontend/inject/download/view.js
+@@ -1797,6 +1797,18 @@ function DownloadTaskSelectionCheckbox(props) {
+   );
+ }
+ 
++function zhuqueCardData(task) {
++  let m = task && task.zhuque;
++  if (!m && task && task.metadata_json) {
++    try { m = JSON.parse(task.metadata_json)?.zhuque; } catch { return ""; }
++  }
++  if (!m) return "";
++  const n = (v, cap) => !Number.isSafeInteger(v) || v < 0 ? "—" :
++    cap && [100001,100002].includes(v) ? "10万+" : v;
++  const date = m.published_at ? new Date(m.published_at*1000).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"}) : "未知";
++  return "发布 "+date+"  ·  喜欢 "+n(m.liked,true)+"  推荐 "+n(m.recommended,true)+"  评论 "+n(m.comments)+"  转发 "+n(m.forwards);
++}
++
+ function DownloadTaskCard(props) {
+   const vm$ = props.store;
+   const task_ = props.task;
+@@ -2098,6 +2110,7 @@ function DownloadTaskCard(props) {
+                 },
+                 [computed(task_, (t) => (t && t.name) || "")],
+               ),
++              View({class:"wx-zhuque-counts", style:{"flex-basis":"100%", "color":"var(--weui-FG-1)", "font-size":"12px","line-height":"16px"},attributes:{title:computed(task_,zhuqueCardData)}},[computed(task_,zhuqueCardData)]),
+               Show({
+                 when: computed(state_, (d) => d.isLiveStream),
+                 ok() {
+@@ -2598,7 +2611,7 @@ function DownloaderPanelView(props) {
+       View({ class: "wx-dl-header", style: connected_content_style_ }, [
+         View({ class: "wx-dl-heading" }, [
+           View({ class: "wx-dl-title" }, [
+-            "Downloads",
++            View({as:"a", type:"a", onClick(e) { e?.preventDefault?.(); window.open(DownloaderOrigin + "/download", "_blank", "noopener"); }, attributes:{href: String(DownloaderOrigin || APIOrigin).replace(/\/$/,"")+"/download", target:"_blank",rel:"noopener noreferrer",title:"查看发布时间、排序和导出"},style:{color:"inherit"}},["朱雀 AI · 下载结果 ↗"]),
+             computed(task_count_, (d) => {
+               return d > 0 ? `（${d}）` : "";
+             }),
+diff --git a/frontend/public/zhuque.svg b/frontend/public/zhuque.svg
+new file mode 100644
+index 0000000..da1466a
+--- /dev/null
++++ b/frontend/public/zhuque.svg
+@@ -0,0 +1,8 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
++          <rect width="40" height="40" rx="12" fill="#16392e" />
++          <path
++            d="M5 9Q18 13 22 20Q25 10 34 15L30 18Q27 34 9 32L19 26Q11 25 5 9"
++            fill="#fa9d3b"
++          />
++          <path d="M6 17Q15 21 22 22Q15 30 6 17" fill="#fff" />
++        </svg>
+diff --git a/frontend/src/pages/downloadv2.components.js b/frontend/src/pages/downloadv2.components.js
+index 59686cb..f734676 100644
+--- a/frontend/src/pages/downloadv2.components.js
++++ b/frontend/src/pages/downloadv2.components.js
+@@ -1,3 +1,4 @@
++import { DownloadTaskMetrics } from "./downloadv2.metrics.js";
+ import { Checkbox, Tag, createCheckboxStore } from "../dmui.js";
+ import {
+   format_download_percent,
+@@ -588,6 +589,7 @@ export function DownloadV2TaskMain(props) {
+             }),
+           ],
+         ),
++        DownloadTaskMetrics({ task: task$ }),
+         Show({
+           when: computed(
+             state_,
+diff --git a/frontend/src/pages/downloadv2.css b/frontend/src/pages/downloadv2.css
+index a505232..292d21e 100644
+--- a/frontend/src/pages/downloadv2.css
++++ b/frontend/src/pages/downloadv2.css
+@@ -620,3 +620,55 @@
+     transition: none;
+   }
+ }
++
++/* Local knowledge archive details reuse the downloader's theme tokens. */
++.dl-page-metrics-notice {
++  display: flex;
++  align-items: center;
++  gap: var(--dm-space-3);
++  padding: var(--dm-space-2) var(--dm-space-4);
++  color: var(--dm-color-text-secondary);
++  font-size: var(--dm-font-size-sm);
++  line-height: 20px;
++  flex: 0 0 auto;
++}
++.dl-page-metrics-retry {
++  border: 0;
++  background: transparent;
++  color: var(--dm-color-text-primary);
++  font: inherit;
++  text-decoration: underline;
++  cursor: pointer;
++}
++.dl-page-metrics-retry:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
++.dl-page-task-metrics {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 4px 18px;
++  margin-top: var(--dm-space-1);
++  font-size: var(--dm-font-size-sm);
++  line-height: 18px;
++}
++.dl-page-task-metric { display: inline-flex; gap: 6px; white-space: nowrap; }
++.dl-page-task-metric-label { color: var(--dm-color-text-secondary); }
++.dl-page-task-metric-value { color: var(--dm-color-text-primary); font-weight: 560; font-variant-numeric: tabular-nums; }
++.dl-page-task-published { color: var(--dm-color-text-primary); }
++.dl-page-task-downloaded { margin-top: var(--dm-space-1); font-size: var(--dm-font-size-xs); }
++.dl-page-metrics-notice {flex-wrap:wrap; row-gap:4px; padding-block:10px;}
++.zq-identity {flex:1 1 200px;min-width:0;}
++.zq-title {font-weight:600;color:var(--dm-color-text-primary);font-size:15px;}
++.zq-path {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
++.zq-actions {display:flex;flex-wrap:wrap;gap:6px;}
++.zq-actions button,.zq-actions select {padding:5px 10px;min-height:30px;cursor:pointer;background:transparent;color:var(--dm-color-text-primary);border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:7px;font:inherit;}
++.zq-actions select {color-scheme:light dark;}
++.zq-actions button:hover {background:rgba(7,193,96,.12);}
++.zq-actions button:nth-child(3) {background:#07c160;color:#04301a;font-weight:600;}
++.zq-scope {flex-basis:100%;font-size:12px;}
++.dl-page-root .dm-table-row.dl-page-task-row {flex-shrink:0;min-height:max-content;height:auto;grid-auto-rows:max-content;}
++.dl-page-task-table .dm-table-cell {min-height:min-content;}
++.dl-page-task-table .dl-page-task-metrics {column-gap:12px;}
++@media (max-width:1100px){
++ .dl-v2-toolbar {flex-wrap:wrap;gap:8px;}
++ .dl-v2-toolbar .dl-v2-page-counts {flex-basis:100%;}
++ .dl-page-task-table .dl-page-task-metrics {column-gap:9px;}
++}
+diff --git a/frontend/src/pages/downloadv2.js b/frontend/src/pages/downloadv2.js
+index ea0f5d8..75a0538 100644
+--- a/frontend/src/pages/downloadv2.js
++++ b/frontend/src/pages/downloadv2.js
+@@ -1,3 +1,4 @@
++import { DownloadMetricsNotice, DownloadTaskPublication } from "./downloadv2.metrics.js";
+ import {
+   BatchOverwriteConfirmDialog,
+   ClearTasksConfirmDialog,
+@@ -42,8 +43,8 @@ function DownloadV2TaskTable(props) {
+         return vm$.methods.changePage(page);
+       },
+     },
+-    rowKey(task$) {
+-      return task$.state.id.value;
++    rowKey(task$, index) {
++      return task$.state.id.value + ":" + index;
+     },
+     status: vm$.state.status,
+     loading: vm$.state.loading,
+@@ -116,21 +117,12 @@ function DownloadV2Page(props) {
+       },
+     },
+     {
+-      name: "created-at",
+-      title: "下载时间",
+-      width: 160,
++      name: "published-at",
++      title: "发布时间",
++      width: 184,
+       cellClass: "dl-page-task-time-cell",
+-      cellAttributes(task$) {
+-        return {
+-          title: computed(task$.state.raw, (raw) =>
+-            window.format_time(raw && raw.created_at),
+-          ),
+-        };
+-      },
+       render(task$) {
+-        return computed(task$.state.raw, (raw) =>
+-          window.format_time(raw && raw.created_at),
+-        );
++        return DownloadTaskPublication({ task: task$ });
+       },
+     },
+     {
+@@ -161,6 +153,7 @@ function DownloadV2Page(props) {
+     },
+     [
+       DownloadV2StatusBar({ store: vm$ }),
++      DownloadMetricsNotice(vm$),
+       DownloadV2TaskTable({ store: vm$, columns: task_columns }),
+       DownloadV2SelectionBar({ store: vm$ }),
+       DownloadV2TaskPreviewDrawer({
+diff --git a/frontend/src/pages/downloadv2.metrics.js b/frontend/src/pages/downloadv2.metrics.js
+new file mode 100644
+index 0000000..3f0d699
+--- /dev/null
++++ b/frontend/src/pages/downloadv2.metrics.js
+@@ -0,0 +1,293 @@
++export function metric_record(raw) {
++  if (raw?.zhuque) return raw.zhuque;
++  try {
++    return JSON.parse(raw?.metadata_json || "{}")?.zhuque || null;
++  } catch {
++    return null;
++  }
++}
++export function metric_count(value, key) {
++  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
++    return "—";
++  if (
++    ["liked", "recommended"].includes(key) &&
++    [100001, 100002].includes(value)
++  )
++    return "10万+";
++  return value.toLocaleString("zh-CN");
++}
++
++export function metric_time(value) {
++  if (value === null || value === undefined || value === "" || value === 0)
++    return "未采集";
++  const date = new Date(typeof value === "number" ? value * 1000 : value);
++  if (Number.isNaN(date.getTime())) return "未采集";
++  return new Intl.DateTimeFormat("zh-CN", {
++    timeZone: "Asia/Shanghai",
++    year: "numeric",
++    month: "2-digit",
++    day: "2-digit",
++    hour: "2-digit",
++    minute: "2-digit",
++    hourCycle: "h23",
++  }).format(date);
++}
++
++export function DownloadTaskMetrics({ task }) {
++  const record = computed(task.state.raw, metric_record);
++  return View(
++    {
++      class: "dl-page-task-metrics",
++      attributes: { n: "video-interaction-metrics" },
++    },
++    [
++      ...[
++        ["liked", "喜欢"],
++        ["recommended", "点赞／推荐"],
++        ["comments", "评论"],
++        ["forwards", "转发"],
++        ["collections", "收藏"],
++      ].map(([key, label]) =>
++        View(
++          {
++            class: "dl-page-task-metric",
++            attributes: {
++              title: computed(record, (r) => {
++                if (key === "collections" && r?.[key] == null)
++                  return "收藏公开总数尚未核验，不将未知值记为 0。";
++                if (r?.[key] == null) return "该作品的这项数据未采集。";
++                if (
++                  ["liked", "recommended"].includes(key) &&
++                  [100001, 100002].includes(r[key])
++                )
++                  return `上游原值 ${r[key]}，疑似 10万+ 标记；不作为精确人数。`;
++                return `线上计数 ${r[key]}；采集于 ${metric_time(r.captured_at)}（北京时间）`;
++              }),
++            },
++          },
++          [
++            View({ as: "span", class: "dl-page-task-metric-label" }, [label]),
++            View({ as: "span", class: "dl-page-task-metric-value" }, [
++              computed(record, (r) =>
++                key === "collections" && r?.[key] == null
++                  ? "待核验"
++                  : metric_count(r?.[key], key),
++              ),
++            ]),
++          ],
++        ),
++      ),
++    ],
++  );
++}
++
++export function DownloadTaskPublication({ task }) {
++  const record = computed(task.state.raw, metric_record);
++  return View(
++    {
++      class: "dl-page-task-publication",
++      attributes: {
++        n: "video-publication-time",
++        title: "作品发布时间（北京时间）；下方为本地下载时间。",
++      },
++    },
++    [
++      View({ class: "dl-page-task-published" }, [
++        computed(record, (r) => metric_time(r?.published_at)),
++      ]),
++      View({ class: "dl-page-task-downloaded" }, [
++        computed(
++          task.state.raw,
++          (raw) =>
++            `下载 ${metric_time(raw?.created_at > 1e12 ? raw.created_at / 1000 : raw?.created_at)}`,
++        ),
++      ]),
++    ],
++  );
++}
++
++const fields = [
++  ["downloaded", "下载时间"],
++  ["published", "发布时间"],
++  ["liked", "喜欢"],
++  ["recommended", "点赞／推荐"],
++  ["comments", "评论"],
++  ["forwards", "转发"],
++];
++function dateLabel(t) {
++  return t ? metric_time(t > 1e12 ? t / 1000 : t) : "";
++}
++export function exportRow(r) {
++  const m = metric_record(r) || {};
++  return {
++    来源: "视频号",
++    博主: m.author || "",
++    博主编号: m.account || "",
++    作品ID: r.content_id.slice("wxchannels:".length),
++    作品描述: m.description || r.name,
++    发布时间_北京: dateLabel(m.published_at),
++    喜欢: m.liked ?? null,
++    "点赞／推荐": m.recommended ?? null,
++    评论: m.comments ?? null,
++    转发: m.forwards ?? null,
++    收藏: null,
++    播放量: null,
++    下载时间_北京: dateLabel(r.created_at),
++    状态:
++      [
++        "等待",
++        "准备中",
++        "下载中",
++        "暂停",
++        "合并中",
++        "已完成",
++        "失败",
++        "已取消",
++      ][r.status] || "未知",
++    采集时间: m.captured_at || null,
++    任务编号: r.id,
++  };
++}
++function csvCell(value) {
++  let s = String(value ?? "");
++  if (/^[\s\u0000-\u001f]*[=+@\-＝＋＠－]/.test(s) || /^\d{15,}$/.test(s))
++    s = "'" + s;
++  return '"' + s.replaceAll('"', '""') + '"';
++}
++function save(rows, ext) {
++  const csv = ext === "csv";
++  const text = csv
++    ? "\ufeff" +
++      [Object.keys(rows[0]), ...rows.map(Object.values)]
++        .map((row) => row.map(csvCell).join(","))
++        .join("\r\n")
++    : JSON.stringify(rows, null, 2);
++  const href = URL.createObjectURL(
++    new Blob([text], {
++      type: csv ? "text/csv;charset=utf-8" : "application/json",
++    }),
++  );
++  const a = document.createElement("a");
++  a.href = href;
++  a.download = "朱雀AI-视频号下载结果." + ext;
++  a.click();
++  setTimeout(() => URL.revokeObjectURL(href), 30000);
++}
++
++export function DownloadMetricsNotice(vm) {
++  const key = ref("downloaded"),
++    dir = ref("desc"),
++    message = ref("");
++  let busy = false;
++  let clearNotice;
++  async function run(ext) {
++    if (busy) return;
++    clearTimeout(clearNotice);
++    busy = true;
++    try {
++      const selected = new Set(vm.state.selected_task_ids.value.map(String));
++      const params = new URLSearchParams(vm.methods.exportOptions());
++      message.as("正在准备导出…");
++      const response = await fetch("/api/v1/download_task/list?" + params, {
++        cache: "no-store",
++      });
++      const result = await response.json();
++      if (
++        !response.ok ||
++        result.code !== 0 ||
++        !Array.isArray(result.data?.list) ||
++        result.data.total !== result.data.list.length
++      )
++        throw new Error();
++      const scope = result.data.list.filter(
++        (r) => !selected.size || selected.has(String(r.id)),
++      );
++      if (selected.size && scope.length !== selected.size) throw new Error();
++      const rows = scope
++        .filter((r) => /^wxchannels:\d{1,25}$/.test(r.content_id))
++        .map(exportRow);
++      if (!rows.length) {
++        message.as("当前范围没有可导出的视频号作品");
++        return;
++      }
++      save(rows, ext);
++      message.as(
++        "已生成 " +
++          rows.length +
++          " 条" +
++          (scope.length > rows.length
++            ? "，排除其他类型 " + (scope.length - rows.length) + " 条"
++            : ""),
++      );
++    } catch {
++      message.as("导出失败，请刷新后重试");
++    } finally {
++      busy = false;
++      clearTimeout(clearNotice);
++      clearNotice = setTimeout(() => message.as(""), 4000);
++    }
++  }
++  const dirPath = window.__d_config?.zhuqueDir || "未读取";
++  return View(
++    {
++      class: "container dl-page-metrics-notice",
++      attributes: { n: "video-metrics-notice" },
++      onUnmounted() {
++        clearTimeout(clearNotice);
++      },
++    },
++    [
++      View({ class: "zq-identity" }, [
++        View({ class: "zq-title" }, ["朱雀 AI · 下载结果"]),
++        View({ class: "zq-path", attributes: { title: dirPath } }, [
++          "默认目录  " + dirPath,
++        ]),
++      ]),
++      View({
++        class: "zq-actions",
++        onMounted(event) {
++          const box = event.target.get$elm();
++          const select = document.createElement("select");
++          select.setAttribute("aria-label", "排序依据");
++          for (const [value, label] of fields)
++            select.add(new Option(label, value));
++          select.onchange = () => {
++            key.as(select.value);
++            vm.methods.sortBy(key.value, dir.value);
++          };
++          box.append(select);
++          function button(label, title, onClick) {
++            const b = document.createElement("button");
++            b.type = "button";
++            b.textContent = label;
++            b.title = title;
++            b.onclick = onClick;
++            box.append(b);
++            return b;
++          }
++          const direction = button(
++            "降序 ↓",
++            "切换排序方向，未知值排在最后",
++            () => {
++              dir.as(dir.value === "desc" ? "asc" : "desc");
++              direction.textContent =
++                dir.value === "desc" ? "降序 ↓" : "升序 ↑";
++              vm.methods.sortBy(key.value, dir.value);
++            },
++          );
++          button("导出 CSV", "只导出视频号作品", () => run("csv"));
++          button("JSON", "导出视频号 JSON", () => run("json"));
++        },
++      }),
++      View({ class: "zq-scope", attributes: { role: "status" } }, [
++        combine(
++          { n: vm.state.selected_task_count, msg: message },
++          (s) =>
++            (s.n ? "导出本页所选 " + s.n + " 条" : "导出当前筛选的全部页") +
++            " · 仅视频号" +
++            (s.msg ? " · " + s.msg : ""),
++        ),
++      ]),
++    ],
++  );
++}
+diff --git a/frontend/src/pages/downloadv2.model.js b/frontend/src/pages/downloadv2.model.js
+index ac46b54..8b7b74e 100644
+--- a/frontend/src/pages/downloadv2.model.js
++++ b/frontend/src/pages/downloadv2.model.js
+@@ -464,12 +464,17 @@ function DownloadV2Model(props = {}) {
+     create_platform_filename_,
+   );
+ 
++  let sortKey = "downloaded", sortDir = "desc";
+   function page_request_options(target_page) {
+     const options = {
+       all: false,
+       page: Math.max(1, Number(target_page) || 1),
+       page_size: page_size_.value,
+     };
++    if (sortKey !== "downloaded" || sortDir !== "desc") {
++      options.zq_sort = sortKey;
++      options.zq_dir = sortDir;
++    }
+     const status = server_status_filter(active_status_.value);
+     if (status) options.status = status;
+     return options;
+@@ -1161,6 +1166,15 @@ function DownloadV2Model(props = {}) {
+     previousPage: previous_page,
+     nextPage: next_page,
+     refreshTasks: refresh_tasks,
++    sortBy(key, dir) {
++      sortKey = key;
++      sortDir = dir;
++      return refresh_tasks();
++    },
++    exportOptions() {
++      const { page, page_size, all, ...options } = page_request_options(1);
++      return { ...options, zq_export: "1" };
++    },
+     startTask: start_task,
+     pauseTask: pause_task,
+     resumeTask: resume_task,
+diff --git a/frontend/src/pages/shell.components.js b/frontend/src/pages/shell.components.js
+index 2664d07..b2d05e9 100644
+--- a/frontend/src/pages/shell.components.js
++++ b/frontend/src/pages/shell.components.js
+@@ -379,14 +379,14 @@ function AboutSettingsDetails(props) {
+       View({ class: "settings-about__logo-wrap" }, [
+         Img({
+           class: "settings-about__logo",
+-          src: "public/logo.png?v=logo-only-v4",
+-          alt: "D&M",
++          src: "public/zhuque.svg",
++          alt: "朱雀 AI",
+           attributes: { draggable: "false" },
+         }),
+       ]),
+       View({ class: "settings-about__identity" }, [
+-        View({ class: "settings-about__eyebrow" }, ["微信视频号下载工具"]),
+-        View({ class: "settings-about__name" }, ["wx_channels_download"]),
++        View({ class: "settings-about__eyebrow" }, ["朱雀 AI · 视频号下载 v1.2.0"]),
++        View({ class: "settings-about__name" }, ["基于 ltaoo / wx_channels_download"]),
+         View({ class: "settings-about__summary" }, [
+           "在本机抓取、下载和管理内容。",
+         ]),
+diff --git a/frontend/src/pages/shell.css b/frontend/src/pages/shell.css
+index 48bde2c..f320895 100644
+--- a/frontend/src/pages/shell.css
++++ b/frontend/src/pages/shell.css
+@@ -69,7 +69,7 @@
+   display: block;
+   width: auto;
+   max-width: 100%;
+-  height: 52px;
++  height: 40px;
+   object-fit: contain;
+   object-position: left center;
+   user-select: none;
+@@ -1396,3 +1396,42 @@
+     animation: none;
+   }
+ }
++
++.zq-brand {display:grid;gap:3px;font-size:16px;color:var(--dm-color-text-primary);}
++.zq-brand a {font-size:12px;text-decoration:none;color:var(--dm-color-text-secondary);}
++.zq-brand a:hover {color:var(--dm-color-primary);}
++:root:not(.dark) {
++ --dm-color-bg-canvas:#f5f6f7;
++ --dm-color-bg-surface:#fff;
++ --dm-color-bg-subtle:#f3f5f5;
++ --dm-color-bg-interactive:#ecefee;
++ --dm-color-bg-popup:#fff;
++ --dm-color-text-primary:#202422;
++ --dm-color-text-secondary:#616561;
++ --dm-color-border:#e4e7e5;
++ --dm-color-border-strong:#c9cecb;
++ --dm-color-primary:#047a3d;
++ --dm-color-primary-hover:#036833;
++ --dm-color-primary-soft:#e5f8ef;
++}
++:root.dark {--dm-color-primary:#2fd07a;--dm-color-primary-soft:#193c2a;}
++:root, :root.dark {
++ --dm-color-primary-fill:#07c160;
++ --dm-color-primary-fill-hover:#0bd06b;
++ --dm-color-primary-border:rgba(7,193,96,.3);
++ --dm-color-primary-border-strong:rgba(7,193,96,.58);
++}
++.zq-name {font-weight:650;}
++:root.dark,body[data-weui-theme="dark"] {
++ --dm-color-bg-canvas:#141414;
++ --dm-color-bg-surface:#1e1e1e;
++ --dm-color-bg-subtle:#292929;
++ --dm-color-bg-interactive:#303030;
++ --dm-color-bg-popup:#262626;
++ --dm-color-text-primary:#efefef;
++ --dm-color-text-secondary:#b4b4b4;
++ --dm-color-border:#373737;
++ --dm-color-primary:#2fd07a;
++ --dm-color-primary-soft:#193c2a;
++ --dm-color-primary-fill:#07c160;
++}
+diff --git a/frontend/src/pages/shell.js b/frontend/src/pages/shell.js
+index 967ce2e..1eb238a 100644
+--- a/frontend/src/pages/shell.js
++++ b/frontend/src/pages/shell.js
+@@ -28,46 +28,21 @@ export default function SiderLayoutView(props) {
+         View({ class: "app-brand" }, [
+           Img({
+             class: "app-brand__logo",
+-            src: "public/logo.png?v=logo-only-v4",
+-            alt: "D&M",
++            src: "public/zhuque.svg",
++            alt: "朱雀 AI",
+             attributes: {
+               draggable: "false",
+             },
+           }),
+-          View({ class: "app-brand__version" }, [
+-            Show({
+-              when: model.models.update.state.notice_visible,
+-              ok() {
+-                var current_version =
+-                  model.models.update.state.current_version.value;
+-                var latest_version =
+-                  model.models.update.state.latest_version.value;
+-                return [
+-                  Button(
+-                    {
+-                      store: model.models.update.ui.notice_button$,
+-                      class: "dm-button--version",
+-                      attributes: {
+-                        n: "app-version-update-action",
+-                        type: "button",
+-                        title: `当前版本 ${current_version}，发现新版本 ${latest_version}`,
+-                        "aria-label": `当前版本 ${current_version}，发现新版本 ${latest_version}，点击查看`,
+-                      },
+-                    },
+-                    [current_version],
+-                  ),
+-                  View({
+-                    class: "app-brand__version-dot",
+-                    attributes: { "aria-hidden": "true" },
+-                  }),
+-                ];
+-              },
+-              else() {
+-                return View({ class: "app-brand__version-text" }, [
+-                  model.models.update.state.current_version.value,
+-                ]);
+-              },
+-            }),
++          View({ class: "zq-brand" }, [
++            View({ class:"zq-name" }, ["朱雀 AI"]),
++            View({onMounted(e){
++              const a=document.createElement("a");
++              a.href="https://github.com/shenkemin-sketch/zhuque-ai-channels/releases/latest";
++              a.target="_blank"; a.rel="noopener noreferrer";
++              a.textContent="v1.2.0 ↗";a.title="查看朱雀 AI 最新正式版";
++              e.target.get$elm().append(a);
++            }}),
+           ]),
+         ]),
+         View(
+diff --git a/frontend/src/pages/shell.model.js b/frontend/src/pages/shell.model.js
+index b45fabd..5d4709b 100644
+--- a/frontend/src/pages/shell.model.js
++++ b/frontend/src/pages/shell.model.js
+@@ -546,8 +546,8 @@ function create_mcp_settings_model(client) {
+ 
+ export function ShellViewModel(props) {
+   const menu_configs = [
+-    { title: "下载", name: "root.shell.download", icon: "download" },
+-    { title: "Get", name: "root.shell.scraper", icon: "search" },
++    { title: "下载结果", name: "root.shell.download", icon: "download" },
++    { title: "提取内容", name: "root.shell.scraper", icon: "search" },
+     { title: "内容", name: "root.shell.content", icon: "library" },
+     {
+       title: "浏览",
+@@ -707,7 +707,8 @@ export function ShellViewModel(props) {
+   ];
+ 
+   function ready() {
+-    return update$.methods.check();
++    // Zhuque builds use the release link in the sidebar, never the stock updater.
++    return Promise.resolve();
+   }
+ 
+   function destroy() {
+diff --git a/frontend/src/store.js b/frontend/src/store.js
+index 4a89995..1e32df7 100644
+--- a/frontend/src/store.js
++++ b/frontend/src/store.js
+@@ -191,7 +191,7 @@ const routes_configure = {
+     children: {
+       download: {
+         is_default: true,
+-        title: "下载",
++        title: "朱雀 AI · 下载结果",
+         pathname: "/download",
+         component: lazy("src/pages/downloadv2.js", "src/pages/downloadv2.css"),
+         // options: animated_route_options,
+diff --git a/go.mod b/go.mod
+index 068b534..ca851a9 100644
+--- a/go.mod
++++ b/go.mod
+@@ -1,6 +1,6 @@
+ module wx_channel
+ 
+-go 1.20
++go 1.24.0
+ 
+ exclude (
+ 	github.com/andybalholm/brotli v1.2.0
+@@ -35,6 +35,7 @@ require (
+ 	github.com/fatih/color v1.16.0
+ 	github.com/gin-gonic/gin v1.9.1
+ 	github.com/gorilla/websocket v1.5.3
++	github.com/klauspost/compress v1.18.2
+ 	github.com/ltaoo/echo v0.12.1
+ 	github.com/ltaoo/velo v1.1.2
+ 	github.com/pterm/pterm v0.12.50
+@@ -44,6 +45,7 @@ require (
+ 	github.com/spf13/cobra v1.8.0
+ 	github.com/spf13/viper v1.16.0
+ 	github.com/tetratelabs/wazero v1.7.3
++	github.com/tidwall/gjson v1.18.0
+ 	github.com/tjfoc/gmsm v1.4.1
+ 	github.com/zeebo/blake3 v0.2.4
+ 	golang.org/x/net v0.48.0
+@@ -150,7 +152,6 @@ require (
+ 	github.com/jinzhu/now v1.1.5 // indirect
+ 	github.com/josharian/native v1.1.0 // indirect
+ 	github.com/json-iterator/go v1.1.12 // indirect
+-	github.com/klauspost/compress v1.18.2 // indirect
+ 	github.com/klauspost/cpuid/v2 v2.2.8 // indirect
+ 	github.com/leodido/go-urn v1.4.0 // indirect
+ 	github.com/lib/pq v1.10.9 // indirect
+@@ -182,7 +183,6 @@ require (
+ 	github.com/spf13/jwalterweatherman v1.1.0 // indirect
+ 	github.com/spf13/pflag v1.0.10 // indirect
+ 	github.com/subosito/gotenv v1.6.0 // indirect
+-	github.com/tidwall/gjson v1.18.0 // indirect
+ 	github.com/tidwall/match v1.1.1 // indirect
+ 	github.com/tidwall/pretty v1.2.0 // indirect
+ 	github.com/tidwall/sjson v1.2.5 // indirect
+diff --git a/internal/api/handler_download_task.go b/internal/api/handler_download_task.go
+index e15d3e0..beecfd4 100644
+--- a/internal/api/handler_download_task.go
++++ b/internal/api/handler_download_task.go
+@@ -1281,8 +1281,23 @@ func (c *APIClient) handle_list_download_task(ctx *gin.Context) {
+ 		return
+ 	}
+ 	total := download_task_stats_total(stats, statuses)
+-
+-	if err := query.
++	legacy := c.zhuqueLegacy()
++	if ctx.Query("zq_sort") != "" || ctx.Query("zq_export") == "1" {
++		rows, queryErr := zhuqueRows(query, ctx, legacy)
++		if queryErr != nil {
++			result.Err(ctx, 500, "读取下载数据失败")
++			return
++		}
++		if ctx.Query("zq_export") == "1" {
++			result.Ok(ctx, gin.H{"list": rows, "total": len(rows)})
++			return
++		}
++		tasks, err = zhuquePage(query, rows, page, page_size)
++		if err != nil {
++			result.Err(ctx, 500, "读取下载任务失败")
++			return
++		}
++	} else if err := query.
+ 		Select(`id, content_id, parent_task_id, root_task_id, relation_type, name,
+ 			platform_id, status, source_url, cover_url, cover_width, cover_height,
+ 			config_json, metadata_json, error_message, created_at, updated_at`).
+@@ -1300,6 +1315,9 @@ func (c *APIClient) handle_list_download_task(ctx *gin.Context) {
+ 		return
+ 	}
+ 
++	for i, r := range list {
++		list[i].Zhuque = zhuqueValues(r.MetadataJSON, r.ContentID, legacy)
++	}
+ 	result.Ok(ctx, gin.H{
+ 		"list":      list,
+ 		"total":     total,
+diff --git a/internal/api/handler_frontend.go b/internal/api/handler_frontend.go
+index 86ddf78..d4de0d1 100644
+--- a/internal/api/handler_frontend.go
++++ b/internal/api/handler_frontend.go
+@@ -68,6 +68,7 @@ func (c *APIClient) render_frontend_html(data []byte) []byte {
+ 		max_running = 3
+ 	}
+ 	frontend_variables := map[string]any{
++		"zhuqueDir":                  c.cfg.DownloadDir,
+ 		"apiHost":                    config.APIClientHost(c.cfg.Hostname, c.cfg.Port),
+ 		"apiOrigin":                  config.APIClientOrigin(c.cfg.Protocol, c.cfg.Hostname, c.cfg.Port),
+ 		"apiProtocol":                c.cfg.Protocol,
+diff --git a/internal/api/zhuque.go b/internal/api/zhuque.go
+new file mode 100644
+index 0000000..cad27a4
+--- /dev/null
++++ b/internal/api/zhuque.go
+@@ -0,0 +1,130 @@
++package api
++
++import (
++	"encoding/json"
++	"io"
++	"os"
++	"path/filepath"
++	"sort"
++
++	"github.com/gin-gonic/gin"
++	"gorm.io/gorm"
++	"wx_channel/internal/database/model"
++	"wx_channel/internal/services"
++)
++
++type metrics = services.ZhuqueMetrics
++type zhuqueRow struct {
++	ID      int      `json:"id" gorm:"column:id"`
++	Content *string  `json:"content_id" gorm:"column:content_id"`
++	Created int64    `json:"created_at" gorm:"column:created_at"`
++	Status  int      `json:"status"`
++	Name    string   `json:"name"`
++	Meta    string   `json:"-" gorm:"column:metadata_json"`
++	Values  *metrics `json:"zhuque" gorm:"-"`
++}
++
++// Read legacy work-directory snapshots in place. No changes to old tasks.
++func (c *APIClient) zhuqueLegacy() map[string]*metrics {
++	f, err := os.Open(filepath.Join(c.cfg.WorkDir, "local-video-metrics.json"))
++	if err != nil {
++		return nil
++	}
++	defer f.Close()
++	var doc struct {
++		Version int
++		Records map[string]*metrics
++	}
++	if json.NewDecoder(io.LimitReader(f, 8<<20)).Decode(&doc) != nil || doc.Version != 1 {
++		return nil
++	}
++	return doc.Records
++}
++
++func zhuqueValues(meta string, id *string, legacy map[string]*metrics) *metrics {
++	var data struct{ Zhuque *metrics }
++	if json.Unmarshal([]byte(meta), &data) == nil && data.Zhuque != nil {
++		return data.Zhuque
++	}
++	if id == nil {
++		return nil
++	}
++	return legacy[*id]
++}
++
++func (r zhuqueRow) value(key string) int64 {
++	if key == "downloaded" {
++		return r.Created
++	}
++	if m := r.Values; m != nil {
++		var v *int64
++		switch key {
++		case "published":
++			v = m.Published
++		case "liked":
++			v = m.Liked
++		case "recommended":
++			v = m.Recommended
++		case "comments":
++			v = m.Comments
++		case "forwards":
++			v = m.Forwards
++		}
++		if v != nil {
++			return *v
++		}
++	}
++	return -1
++}
++
++// Sort the filtered set before paging. No user-supplied SQL or full file records.
++func zhuqueRows(query *gorm.DB, ctx *gin.Context, legacy map[string]*metrics) ([]zhuqueRow, error) {
++	var rows []zhuqueRow
++	fields := "id,content_id,metadata_json,created_at"
++	if ctx.Query("zq_export") == "1" {
++		fields += ",name,status"
++	}
++	if err := query.Session(&gorm.Session{}).Select(fields).Order("id DESC").Find(&rows).Error; err != nil {
++		return nil, err
++	}
++	for i, r := range rows {
++		rows[i].Values = zhuqueValues(r.Meta, r.Content, legacy)
++		rows[i].Meta = ""
++	}
++	key, asc := ctx.Query("zq_sort"), ctx.Query("zq_dir") == "asc"
++	if key != "" {
++		sort.SliceStable(rows, func(i, j int) bool {
++			a, b := rows[i].value(key), rows[j].value(key)
++			if a < 0 || b < 0 || !asc {
++				return a > b
++			}
++			return a < b
++		})
++	}
++	return rows, nil
++}
++
++func zhuquePage(query *gorm.DB, rows []zhuqueRow, page, size int) ([]model.DownloadTask, error) {
++	if page-1 > len(rows)/size {
++		return nil, nil
++	}
++	start := (page - 1) * size
++	end := start + size
++	if end > len(rows) {
++		end = len(rows)
++	}
++	rank := map[int]int{}
++	ids := []int{}
++	for i, r := range rows[start:end] {
++		ids = append(ids, r.ID)
++		rank[r.ID] = i
++	}
++	var tasks []model.DownloadTask
++	if len(ids) > 0 {
++		if err := query.Where("id IN ?", ids).Find(&tasks).Error; err != nil {
++			return nil, err
++		}
++		sort.Slice(tasks, func(i, j int) bool { return rank[tasks[i].Id] < rank[tasks[j].Id] })
++	}
++	return tasks, nil
++}
+diff --git a/internal/application/start.go b/internal/application/start.go
+index e47bcb0..324885f 100644
+--- a/internal/application/start.go
++++ b/internal/application/start.go
+@@ -39,7 +39,7 @@ func Start(cfg *config.Config) error {
+ 	defer stop()
+ 
+ 	fmt.Printf("\nv%v\n", cfg.Version)
+-	fmt.Printf("Feedback/Issues https://github.com/ltaoo/wx_channels_download/issues\n\n")
++	fmt.Printf("朱雀 AI · 视频号下载  https://github.com/shenkemin-sketch/zhuque-ai-channels/issues\n\n")
+ 
+ 	logger := cfg.Logger()
+ 	cache_registry, err := cache.NewProviderRegistry(cfg.WorkDir)
+diff --git a/internal/config/config.go b/internal/config/config.go
+index b31d3ad..bb774cc 100644
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -267,11 +267,33 @@ func APIClientOrigin(protocol string, bind_hostname string, port int) string {
+ 	return protocol + "://" + APIClientHost(bind_hostname, port)
+ }
+ 
++// Keep existing config-relative work directories and adjacent databases intact.
++func (c *Config) zhuqueWorkDir() string {
++	if c.Existing {
++		return ""
++	}
++	if _, err := os.Stat(filepath.Join(c.RootDir, "data.db")); !os.IsNotExist(err) {
++		return ""
++	}
++	if home, err := os.UserHomeDir(); err == nil && home != "" {
++		return filepath.Join(home, "朱雀AI视频号资料", "下载器")
++	}
++	return ""
++}
++
++func zhuqueDownloads() string {
++	home, err := os.UserHomeDir()
++	if err != nil || home == "" {
++		return filepath.Join("%UserDownloads%", "朱雀AI视频号资料", "视频号下载")
++	}
++	return filepath.Join(home, "朱雀AI视频号资料", "视频号下载")
++}
++
+ func (c *Config) LoadConfig() error {
+ 	Register(ConfigField{
+ 		Key:          "workdir",
+ 		Type:         ConfigTypeString,
+-		Default:      "",
++		Default:      c.zhuqueWorkDir(),
+ 		Description:  "运行时工作目录，数据库、用户脚本等运行时文件将写入该目录",
+ 		Title:        "工作目录",
+ 		Group:        "General",
+@@ -460,7 +482,7 @@ func (c *Config) LoadConfig() error {
+ 	Register(ConfigField{
+ 		Key:          "download.dir",
+ 		Type:         ConfigTypeString,
+-		Default:      "%UserDownloads%",
++		Default:      zhuqueDownloads(),
+ 		Description:  "指定下载的目录，当 frontend 为 true 时不生效",
+ 		Title:        "下载目录",
+ 		Group:        "Download",
+diff --git a/internal/config/zhuque_test.go b/internal/config/zhuque_test.go
+new file mode 100644
+index 0000000..6b92c27
+--- /dev/null
++++ b/internal/config/zhuque_test.go
+@@ -0,0 +1,28 @@
++package config
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++func TestZhuquePaths(t *testing.T) {
++	home := t.TempDir()
++	t.Setenv("HOME", home)
++	t.Setenv("USERPROFILE", home)
++	cfg := &Config{RootDir: home}
++	if zhuqueDownloads() != filepath.Join(home, "朱雀AI视频号资料", "视频号下载") || cfg.zhuqueWorkDir() != filepath.Join(home, "朱雀AI视频号资料", "下载器") {
++		t.Fatal("new paths")
++	}
++	cfg.Existing = true
++	if cfg.zhuqueWorkDir() != "" {
++		t.Fatal("explicit config")
++	}
++	cfg.Existing = false
++	if err := os.WriteFile(filepath.Join(home, "data.db"), nil, 0600); err != nil {
++		t.Fatal(err)
++	}
++	if cfg.zhuqueWorkDir() != "" {
++		t.Fatal("old database")
++	}
++}
+diff --git a/internal/services/download_task.go b/internal/services/download_task.go
+index 71c7b6c..ec9083e 100644
+--- a/internal/services/download_task.go
++++ b/internal/services/download_task.go
+@@ -308,6 +308,7 @@ type TaskListResult struct {
+ // ---------------------------------------------------------------------------
+ 
+ type DownloadTaskRecord struct {
++	Zhuque       *ZhuqueMetrics           `json:"zhuque,omitempty"`
+ 	ID           int                      `json:"id"`
+ 	ContentID    *string                  `json:"content_id,omitempty"`
+ 	ContentType  string                   `json:"content_type,omitempty"`
+@@ -754,6 +755,7 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskBody) (result *C
+ 	}
+ 	task.Name = task_name
+ 	task.ConfigJSON = task_config_json
++	attachZhuqueMetrics(&task, body.Content, now)
+ 	task.Status = model.TaskStatusWaiting
+ 	task.CreatedAt = now
+ 	task.UpdatedAt = now
+diff --git a/internal/services/zhuque.go b/internal/services/zhuque.go
+new file mode 100644
+index 0000000..2f5de99
+--- /dev/null
++++ b/internal/services/zhuque.go
+@@ -0,0 +1,93 @@
++package services
++
++import (
++	"crypto/sha256"
++	"encoding/json"
++	"fmt"
++	"strings"
++	"time"
++	"wx_channel/internal/database/model"
++)
++
++// Whitelist only the visible counters. Never save the original feed in a snapshot.
++type ZhuqueMetrics struct {
++	Author      string `json:"author,omitempty"`
++	Account     string `json:"account,omitempty"`
++	Description string `json:"description,omitempty"`
++	Published   *int64 `json:"published_at"`
++	Liked       *int64 `json:"liked"`
++	Recommended *int64 `json:"recommended"`
++	Comments    *int64 `json:"comments"`
++	Forwards    *int64 `json:"forwards"`
++	Captured    string `json:"captured_at"`
++}
++
++func zhuqueNumber(raw json.RawMessage) *int64 {
++	var n json.Number
++	if json.Unmarshal(raw, &n) != nil {
++		return nil
++	}
++	i, err := n.Int64()
++	if err != nil || i < 0 || i > 9007199254740991 {
++		return nil
++	}
++	return &i
++}
++
++func attachZhuqueMetrics(task *model.DownloadTask, raw json.RawMessage, now int64) {
++	if task.ContentId == nil || task.PlatformId != "wxchannels" {
++		return
++	}
++	var obj map[string]json.RawMessage
++	if json.Unmarshal(raw, &obj) != nil {
++		return
++	}
++	if len(obj["id"]) == 0 {
++		var wrapper struct {
++			Data struct{ Object map[string]json.RawMessage }
++		}
++		if json.Unmarshal(raw, &wrapper) != nil {
++			return
++		}
++		obj = wrapper.Data.Object
++	}
++	var id json.Number
++	if json.Unmarshal(obj["id"], &id) != nil || id == "" || "wxchannels:"+id.String() != *task.ContentId {
++		return
++	}
++	m := ZhuqueMetrics{Published: zhuqueNumber(obj["createtime"]), Liked: zhuqueNumber(obj["likeCount"]), Recommended: zhuqueNumber(obj["favCount"]), Comments: zhuqueNumber(obj["commentCount"]), Forwards: zhuqueNumber(obj["forwardCount"]), Captured: time.UnixMilli(now).UTC().Format(time.RFC3339)}
++	if m.Published == nil {
++		m.Published = zhuqueNumber(obj["createTime"])
++	}
++	if m.Published != nil && *m.Published > 1e12 {
++		*m.Published /= 1000
++	}
++	if m.Published != nil && (*m.Published == 0 || *m.Published > 253402300799) {
++		m.Published = nil
++	}
++	var contact struct{ Username, Nickname string }
++	if json.Unmarshal(obj["contact"], &contact) == nil {
++		m.Author = contact.Nickname
++		if contact.Username != "" {
++			m.Account = fmt.Sprintf("wx-%x", sha256.Sum256([]byte(contact.Username)))[:19]
++		}
++	}
++	var desc struct{ Description string }
++	if json.Unmarshal(obj["objectDesc"], &desc) == nil {
++		m.Description = desc.Description
++	}
++	if m.Published == nil && m.Liked == nil && m.Recommended == nil && m.Comments == nil && m.Forwards == nil && m.Account == "" && m.Description == "" {
++		return
++	}
++	var meta map[string]json.RawMessage
++	if strings.TrimSpace(task.MetadataJSON) != "" && json.Unmarshal([]byte(task.MetadataJSON), &meta) != nil {
++		return
++	}
++	if meta == nil {
++		meta = map[string]json.RawMessage{}
++	}
++	meta["zhuque"], _ = json.Marshal(m)
++	if out, err := json.Marshal(meta); err == nil {
++		task.MetadataJSON = string(out)
++	}
++}
+diff --git a/internal/services/zhuque_test.go b/internal/services/zhuque_test.go
+new file mode 100644
+index 0000000..0b8a38c
+--- /dev/null
++++ b/internal/services/zhuque_test.go
+@@ -0,0 +1,33 @@
++package services
++
++import (
++	"encoding/json"
++	"strings"
++	"testing"
++	"wx_channel/internal/database/model"
++)
++
++func TestZhuqueMetrics(t *testing.T) {
++	id := "wxchannels:12345678901234567890"
++	raw := []byte(`{"id":12345678901234567890,"createtime":1700000000000,"likeCount":0,"favCount":100002,"forwardCount":"5","commentCount":-1,"contact":{"username":"private-value","nickname":"小店"},"url":"private-address"}`)
++	for _, feed := range [][]byte{raw, []byte(`{"data":{"object":` + string(raw) + `}}`)} {
++		task := model.DownloadTask{ContentId: &id, PlatformId: "wxchannels", MetadataJSON: `{"old":1}`}
++		attachZhuqueMetrics(&task, feed, 1750000000000)
++		var v struct {
++			Old    int
++			Zhuque ZhuqueMetrics
++		}
++		if json.Unmarshal([]byte(task.MetadataJSON), &v) != nil || v.Old != 1 || strings.Contains(task.MetadataJSON, "private-") {
++			t.Fatal("metadata")
++		}
++		m := v.Zhuque
++		if *m.Published != 1700000000 || *m.Liked != 0 || *m.Recommended != 100002 || *m.Forwards != 5 || m.Comments != nil || !strings.HasPrefix(m.Account, "wx-") {
++			t.Fatal("snapshot")
++		}
++	}
++	task := model.DownloadTask{ContentId: &id, PlatformId: "wxchannels"}
++	attachZhuqueMetrics(&task, []byte(`{"id":"999","likeCount":2}`), 1)
++	if task.MetadataJSON != "" {
++		t.Fatal("mismatched source")
++	}
++}

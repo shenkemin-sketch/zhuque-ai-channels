@@ -111,6 +111,40 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(check.compare_versions("260907", "v261123"), "有新版")
         self.assertEqual(check.compare_versions(None, "v261123"), "未知")
 
+    def test_native_identification(self):
+        version = "261123-zhuque-1.2.0"
+        report = {}
+        for module in (check, rd):
+            with patch.object(
+                rd,
+                "upstream",
+                side_effect=[
+                    {"version": version, "api": {"listening": True}},
+                    {"available": False},
+                ],
+            ):
+                if module is check:
+                    check.connection(2022, report)
+                    self.assertEqual(report["下载器界面"], "朱雀 AI " + check.VERSION)
+                else:
+                    self.assertEqual(
+                        rd.Manager.service(None)["朱雀下载页"], rd.API + "/download"
+                    )
+        with patch.object(
+            rd,
+            "upstream",
+            side_effect=[
+                {"version": "261123", "api": {"listening": True}},
+                {"available": True},
+            ],
+        ):
+            self.assertFalse(rd.Manager.service(None)["朱雀下载页"])
+        with (
+            patch.object(check.platform, "system", return_value="Windows"),
+            patch.object(check.platform, "machine", return_value="AMD64"),
+        ):
+            self.assertEqual(check.native_binary(), "bin/zhuque-windows-amd64.exe")
+
     def test_export(self):
         row = dict.fromkeys(check.COLUMNS, None)
         row.update(

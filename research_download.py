@@ -227,10 +227,16 @@ class Manager:
         return {"任务": sorted(jobs, key=lambda j: j["创建时间"], reverse=True)}
 
     def service(self) -> dict:
-        running = connected = False
+        running = connected = native = False
         try:
             status = upstream("/api/status", timeout=2)
             running = bool((status.get("api") or {}).get("listening"))
+            native = running and bool(
+                re.fullmatch(
+                    r"v?[0-9]{6}-zhuque-[0-9]+[.][0-9]+[.][0-9]+",
+                    str(status.get("version", "")),
+                )
+            )
             if running:
                 connected = bool(
                     upstream("/api/channels/status", timeout=2).get("available")
@@ -239,6 +245,7 @@ class Manager:
             pass
         return {
             "运行中": running,
+            "朱雀下载页": API + "/download" if native else "",
             "微信已连接": connected,
             "媒体核验": bool(shutil.which("ffprobe")),
         }

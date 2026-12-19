@@ -13,7 +13,7 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-VERSION = "v1.1.2"
+VERSION = "v1.2.0"
 REVIEWED = "v261123"
 REPOS = {
     "采集台": "shenkemin-sketch/zhuque-ai-channels",
@@ -46,10 +46,28 @@ COLUMNS = (
 )
 
 
+def native_binary():
+    system = platform.system().lower()
+    machine = platform.machine().lower()
+    arch = {
+        "aarch64": "arm64",
+        "arm64": "arm64",
+        "x86_64": "amd64",
+        "amd64": "amd64",
+    }.get(machine)
+    if not arch or system not in ("darwin", "windows"):
+        return None
+    return "bin/zhuque-" + system + "-" + arch + (".exe" if system == "windows" else "")
+
+
 def environment():
     missing = [f for f in REQUIRED if not (ROOT / f).is_file()]
+    native = native_binary()
     return {
         "采集台版本": VERSION,
+        "随包下载器": native
+        if native and (ROOT / native).is_file()
+        else "未找到适用程序，请核对正式发布包和架构",
         "上游核对版本": REVIEWED,
         "系统": platform.system(),
         "处理器": platform.machine(),
@@ -91,6 +109,11 @@ def connection(port, report=None):
             and re.fullmatch(r"v?[0-9]{6}(?:[-.][a-zA-Z0-9.-]{1,48})?", raw)
         ):
             report["运行中下载器版本"] = raw
+            report["下载器界面"] = (
+                "朱雀 AI " + VERSION
+                if raw.lstrip("v") == REVIEWED[1:] + "-zhuque-" + VERSION[1:]
+                else "版本不匹配，请核对实际启动的下载器"
+            )
         running = status.get("api", {}).get("listening")
         if running is not True:
             return "下载器未就绪或响应不匹配"
@@ -140,6 +163,12 @@ def latest_tag(name):
 def compare_versions(current, latest):
     if current is None:
         return "未知"
+    if current.lstrip("v") == REVIEWED[1:] + "-zhuque-" + VERSION[1:]:
+        return (
+            "朱雀内置版，上游基线一致"
+            if latest == REVIEWED
+            else "朱雀内置版，请核对上游变化"
+        )
     if not re.fullmatch(r"v?(?:[0-9]{6}|[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})", current):
         return "定制版，请人工核对"
 
@@ -185,6 +214,7 @@ def verify(path, expected=None, source=None):
     if not isinstance(rows, list) or not rows:
         raise ValueError
     missing_times = 0
+    missing_authors = 0
     ids = set()
     origins = set()
     authors = set()
@@ -205,7 +235,14 @@ def verify(path, expected=None, source=None):
         aid = row["博主编号"]
         if (
             not isinstance(aid, str)
-            or not aid
+            or (
+                not aid
+                and not (
+                    "任务编号" in row
+                    and str(row["任务编号"]).isdigit()
+                    and row["来源"] == "视频号"
+                )
+            )
             or row["来源"] not in ("视频号", "虚构示例")
         ):
             raise ValueError
@@ -214,7 +251,10 @@ def verify(path, expected=None, source=None):
         if not row["采集时间"]:
             missing_times += 1
         origins.add(row["来源"])
-        authors.add(aid)
+        if aid:
+            authors.add(aid)
+        else:
+            missing_authors += 1
         ids.add((aid, cid))
     valid = (expected is None or len(rows) == expected) and (
         source is None or origins == {source}
@@ -224,6 +264,7 @@ def verify(path, expected=None, source=None):
         "来源": sorted(origins),
         "行数": len(rows),
         "博主数": len(authors),
+        "缺博主编号行数": missing_authors,
         "缺采集时间行数": missing_times,
         "不同作品数": len(ids),
         "重复行数": len(rows) - len(ids),

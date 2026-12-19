@@ -145,6 +145,15 @@ async function check() {
         ? "请打开视频号"
         : "下载器未连接";
   $("status").classList.toggle("ok", !!info.微信已连接);
+  $("native").hidden = !info.朱雀下载页;
+  $("native").onclick = () => {
+    if (info.朱雀下载页)
+      window.open(info.朱雀下载页, "_blank", "noopener,noreferrer");
+  };
+  $("status").title =
+    info.运行中 && !info.朱雀下载页
+      ? "当前下载器未识别为朱雀版。微信内仍会显示原有界面。"
+      : "重新检测连接";
 
   const lib = $("library");
   lib.replaceChildren();

@@ -14,3 +14,9 @@
 !/docs/
 !/docs/preview.png
 !/docs/CODEX.md
+!/native/
+!/native/*.py
+!/native/*.patch
+!/启动下载器.command
+!/启动下载器.bat
+!/.gitattributes
