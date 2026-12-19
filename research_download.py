@@ -445,6 +445,7 @@ class Manager:
                     "id": cid,
                     "描述": summary["描述"],
                     "发布时间戳": summary["发布时间戳"],
+                    "时长秒": summary["时长秒"],
                     "指标": summary["指标"],
                     "采集时间": summary["采集时间"],
                     "状态": "已归档" if cid in existing else "待提交",
@@ -603,6 +604,10 @@ class Manager:
                                 continue
                             status = detail.get("status")
                             item["进度"] = detail.get("progress")
+                            if detail.get("created_at"):
+                                item["下载时间"] = detail["created_at"]
+                            if detail.get("size"):
+                                item["字节数"] = detail["size"]
                             if status == 5:
                                 item["状态"] = "归档中"
                             elif status in [6, 7]:
@@ -742,6 +747,8 @@ class Manager:
                     "SHA256": digest,
                     "归档时间": now(),
                     "下载批次": job["id"],
+                    "下载时间": detail.get("created_at") or item.get("下载时间"),
+                    "提交时间": job.get("创建时间"),
                     "下载器任务ID": item["任务ID"],
                     **technical,
                 }

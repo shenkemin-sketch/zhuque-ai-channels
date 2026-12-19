@@ -28,7 +28,7 @@
         <button id="tasks">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg
-          >下载任务 <b id="active"></b>
+          >下载结果 <b id="active"></b>
         </button>
         <button id="folder">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -87,7 +87,15 @@
           <h1 id="name"></h1>
           <span id="kind"></span><button id="reload">读取最新作品</button>
         </div>
+        <div id="filters" class="line" aria-label="按下载状态筛选"></div>
         <p id="count"></p>
+        <div id="warning" role="status" hidden></div>
+        <div class="line" id="batch">
+          <button id="refresh">刷新</button><button id="resume">全部继续</button
+          ><button id="pause">全部暂停</button>
+          <button id="hide">清除记录</button
+          ><button id="restore">恢复记录</button>
+        </div>
         <div class="line tools">
           <select id="sort" aria-label="排序方式">
             <option value="">最新发布</option>
@@ -95,14 +103,25 @@
             <option>点赞／推荐</option>
             <option>评论</option>
             <option>转发</option>
+            <option value="downloaded" id="dateSort">最近下载</option>
           </select>
-          <span id="chosen"></span>
+          <span id="chosen"></span><button id="clear" hidden>取消选择</button>
           <button id="csv">导出 CSV</button><button id="json">导出 JSON</button
           ><button id="download" class="primary">下载并归档</button>
         </div>
         <div class="scroll">
           <table>
-            <thead>
+            <thead id="resultHead" hidden>
+              <tr>
+                <th>
+                  <input id="pageAll" type="checkbox" aria-label="全选本页" />
+                </th>
+                <th>作品与互动数据</th>
+                <th>发布时间 <small>北京时间</small></th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <thead id="liveHead">
               <tr>
                 <th>
                   <input id="all" type="checkbox" aria-label="全选已读取作品" />
@@ -118,18 +137,22 @@
             <tbody id="rows"></tbody>
           </table>
         </div>
+        <div id="pager" class="line"></div>
         <button id="more">读取下一页</button>
         <p id="hint"></p>
         <p>
           日期按北京时间显示。— 表示未取得。播放量、收藏总数未核验，导出时留空。
         </p>
       </section>
-      <section id="jobs" hidden>
-        <h1>下载任务</h1>
-        <p id="location"></p>
-        <div id="progress"></div>
-      </section>
     </main>
+    <dialog id="preview">
+      <div class="line">
+        <h2 id="videoName"></h2>
+        <button id="dismiss">关闭</button>
+      </div>
+      <video id="player" controls playsinline preload="metadata"></video>
+      <p id="videoNote"></p>
+    </dialog>
     <dialog id="help">
       <h2>使用说明与来源</h2>
       <p>
@@ -149,8 +172,8 @@
         上游软件可能要求管理员权限、安装证书并调整代理。了解范围和退出方法后再自行启用。本程序不代为安装或修改这些设置。结束时请单独退出下载器并检查代理。
       </p>
       <p>
-        导出无需下载视频。不勾选时导出当前已读取的全部作品。下载需安装 FFmpeg
-        并能运行 ffprobe，每批最多 200 条。保持本程序运行直至归档完成。
+        导出无需下载视频。不勾选时导出当前筛选下的全部作品。清除记录仅隐藏已结束的本机任务，可随时恢复。下载需安装
+        FFmpeg 并能运行 ffprobe，每批最多 200 条。保持本程序运行直至归档完成。
       </p>
       <button id="close">知道了</button>
     </dialog>
