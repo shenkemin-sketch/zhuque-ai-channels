@@ -857,7 +857,10 @@ $("demo").onclick = action(() => {
   );
 });
 show("start");
-action(check)();
+// 启动探测只读状态。慢响应不应阻止用户先打开本地下载结果。
+check().catch(() => {
+  $("status").textContent = "连接检查失败，点此重试";
+});
 if (!offline)
   setInterval(() => {
     if (
