@@ -1,0 +1,88 @@
+"""在临时目录检查交付包、模拟连接和导出验收，无需真实微信。"""
+
+import csv
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import check_setup as check
+import research_download as rd
+
+
+class GuideTest(unittest.TestCase):
+    def test_instructions_and_relative_links(self):
+        self.assertFalse(check.environment()["缺少文件"])
+        for rel in ("README.md", "AGENTS.md", "docs/CODEX.md"):
+            doc = check.ROOT / rel
+            for link in re.findall(r"\]\(([^)]+)\)", doc.read_text(encoding="utf-8")):
+                if "://" not in link:
+                    self.assertTrue((doc.parent / link).is_file(), link)
+
+    def test_offline_default_does_not_contact_service(self):
+        with (
+            patch.object(rd, "upstream", side_effect=AssertionError),
+            patch("check_setup.shutil.which", return_value=None),
+        ):
+            self.assertFalse(check.environment()["找到ffprobe"])
+            self.assertFalse(check.probe_version())
+
+    def test_connection_states(self):
+        prior = rd.API
+        for available, expected in [
+            (True, "微信已连接"),
+            (False, "请打开视频号"),
+            (None, "下载器已响应，微信连接状态未知"),
+        ]:
+            with patch.object(
+                rd,
+                "upstream",
+                side_effect=[{"api": {"listening": True}}, {"available": available}],
+            ) as calls:
+                self.assertEqual(check.connection(2025), expected)
+                self.assertEqual(
+                    [c.args[0] for c in calls.call_args_list],
+                    ["/api/status", "/api/channels/status"],
+                )
+        with patch.object(rd, "upstream", side_effect=ConnectionRefusedError()):
+            self.assertEqual(check.connection(2025), "下载器未连接或接口不兼容")
+        self.assertEqual(rd.API, prior)
+
+    def test_export(self):
+        row = dict.fromkeys(check.COLUMNS, None)
+        row.update(
+            {
+                "来源": "虚构示例",
+                "博主编号": "demo",
+                "作品ID": "98765432101234567890",
+                "作品描述": "换行\n带,逗号",
+                "喜欢": 0,
+                "采集时间": "2026-01-01T00:00:00+08:00",
+            }
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "测试 导出.json"
+            path.write_text(json.dumps([row, row]), encoding="utf-8")
+            self.assertTrue(check.verify(path, 2, "虚构示例")["核验通过"])
+            self.assertEqual(check.verify(path)["重复行数"], 1)
+            self.assertFalse(check.verify(path, 2, "视频号")["核验通过"])
+            self.assertFalse(check.verify(path, 3)["核验通过"])
+            csvpath = path.with_suffix(".csv")
+            with csvpath.open("w", encoding="utf-8-sig", newline="") as out:
+                writer = csv.DictWriter(out, fieldnames=check.COLUMNS)
+                writer.writeheader()
+                writer.writerow({**row, "作品ID": "'" + row["作品ID"]})
+            self.assertTrue(check.verify(csvpath, 1, "虚构示例")["核验通过"])
+            for broken in [
+                [],
+                [{}],
+                [{**row, "作品ID": 123}],
+                [{**row, "作品ID": "1.23e+19"}],
+            ]:
+                path.write_text(json.dumps(broken), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    check.verify(path)
